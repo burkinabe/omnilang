@@ -4,12 +4,15 @@ import { ActivityIndicator, View } from 'react-native';
 import { migrate } from '../db/migrations';
 import type { Db } from '../db/types';
 import { WordRepository } from '../db/wordRepository';
+import { expoAudioFiles } from '../services/audioFiles';
+import type { AudioFiles } from '../services/voiceNotes';
 import { expoNotifier } from '../services/notifier';
 import { syncReminders, type ReminderSettings } from '../services/reminders';
 import type { Settings } from '../types/word';
 
 type Ctx = {
   repo: WordRepository;
+  files: AudioFiles;
   settings: Settings;
   updateSettings: (s: Settings) => Promise<void>;
   reminder: ReminderSettings;
@@ -33,6 +36,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         getAllAsync: (sql, params = []) => sqlite.getAllAsync(sql, params),
         getFirstAsync: (sql, params = []) => sqlite.getFirstAsync(sql, params),
       };
+      await db.execAsync('PRAGMA foreign_keys = ON');
       await migrate(db);
       const repo = new WordRepository(db);
       const reminder = await repo.getReminderSettings();
@@ -67,7 +71,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return r.permissionDenied;
   };
   return (
-    <AppContext.Provider value={{ ...ctx, updateSettings, updateReminder, refreshReminders }}>{children}
+    <AppContext.Provider value={{ ...ctx, files: expoAudioFiles, updateSettings, updateReminder, refreshReminders }}>{children}
     </AppContext.Provider>
   );
 }

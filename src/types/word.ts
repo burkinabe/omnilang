@@ -26,3 +26,12 @@ export type Settings = {
   targetLanguage: string;
   translationLanguage: string;
 };
+
+export type VoiceNote = {
+  id: number;
+  wordId: number;
+  /** File name inside the voice-notes directory. */
+  file: string;
+  durationMs: number;
+  createdAt: number;
+};

@@ -2,11 +2,12 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../../src/context/AppContext';
+import { removeWordWithNotes } from '../../src/services/voiceNotes';
 import { getLanguage } from '../../src/lib/languages';
 import type { Word } from '../../src/types/word';
 
 export default function HistoryScreen() {
-  const { repo } = useApp();
+  const { repo, files } = useApp();
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [words, setWords] = useState<Word[]>([]);
@@ -19,7 +20,7 @@ export default function HistoryScreen() {
   function confirmDelete(w: Word) {
     Alert.alert('Supprimer ce mot ?', w.term, [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: async () => { await repo.delete(w.id); load(); } },
+      { text: 'Supprimer', style: 'destructive', onPress: async () => { await removeWordWithNotes(repo, files, w); load(); } },
     ]);
   }
 

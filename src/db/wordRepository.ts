@@ -1,4 +1,4 @@
-import type { Example, LookupEntry, Settings, Word } from '../types/word';
+import type { Example, LookupEntry, Settings, VoiceNote, Word } from '../types/word';
 import { schedule, type Grade } from '../lib/sm2';
 import type { ReminderSettings } from '../services/reminders';
 import type { Db } from './types';
@@ -19,6 +19,16 @@ type Row = {
   due_at: number | null;
   last_reviewed_at: number | null;
 };
+
+type VoiceRow = { id: number; word_id: number; file: string; duration_ms: number; created_at: number };
+
+const toVoiceNote = (r: VoiceRow): VoiceNote => ({
+  id: r.id,
+  wordId: r.word_id,
+  file: r.file,
+  durationMs: r.duration_ms,
+  createdAt: r.created_at,
+});
 
 function toWord(r: Row): Word {
   return {
@@ -91,7 +101,9 @@ export class WordRepository {
     return rows.map(toWord);
   }
 
+  /** Deletes the word and its voice note rows (files are removed by the voiceNotes service). */
   async delete(id: number): Promise<void> {
+    await this.db.runAsync('DELETE FROM voice_notes WHERE word_id = ?', [id]);
     await this.db.runAsync('DELETE FROM words WHERE id = ?', [id]);
   }
 
@@ -156,5 +168,32 @@ export class WordRepository {
     for (const [k, v] of entries) {
       await this.db.runAsync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [k, v]);
     }
+  }
+
+  async addVoiceNote(n: { wordId: number; file: string; durationMs: number }): Promise<VoiceNote> {
+    const res = await this.db.runAsync(
+      'INSERT INTO voice_notes (word_id, file, duration_ms, created_at) VALUES (?,?,?,?)',
+      [n.wordId, n.file, n.durationMs, this.now()],
+    );
+    const row = await this.db.getFirstAsync<VoiceRow>('SELECT * FROM voice_notes WHERE id = ?', [res.lastInsertRowId]);
+    return toVoiceNote(row!);
+  }
+
+  /** Newest first. */
+  async listVoiceNotes(wordId: number): Promise<VoiceNote[]> {
+    const rows = await this.db.getAllAsync<VoiceRow>(
+      'SELECT * FROM voice_notes WHERE word_id = ? ORDER BY created_at DESC, id DESC',
+      [wordId],
+    );
+    return rows.map(toVoiceNote);
+  }
+
+  async getVoiceNote(id: number): Promise<VoiceNote | null> {
+    const r = await this.db.getFirstAsync<VoiceRow>('SELECT * FROM voice_notes WHERE id = ?', [id]);
+    return r ? toVoiceNote(r) : null;
+  }
+
+  async deleteVoiceNote(id: number): Promise<void> {
+    await this.db.runAsync('DELETE FROM voice_notes WHERE id = ?', [id]);
   }
 }
