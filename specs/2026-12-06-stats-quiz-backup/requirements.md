@@ -14,7 +14,7 @@ Synchronisation cloud (reportée), audio dans l'export, export CSV, notification
 - Le quiz est un entraînement : il **ne modifie pas** le planning SM-2 et ne compte pas dans la série.
 - Jours calculés en **heure locale** (début de journée locale).
 - Mot du jour : choix déterministe à partir de la date locale (même mot toute la journée), parmi les mots de la langue apprise.
-- Format d'export : `{ app: "omnilang", version: 1, exportedAt, settings, reminder, words: [...avec état SM-2], reviewLog }`, sans audio.
+- Format d'export : `{ app: "omnilang", version: 1, exportedAt, settings, reminder, words: [...avec état SM-2 et `reviews` de chaque mot] }`, sans audio.
 - Import = **fusion** : un mot déjà présent (même langue + terme normalisé) est conservé tel quel (le local gagne) ; les nouveaux sont ajoutés avec leur état de révision ; l'historique de révision des mots importés est ajouté. Fichier invalide ou version inconnue → refus avec message, aucune écriture (transaction).
 - Les réglages (langues, rappel) ne sont **pas** écrasés par un import.
 - Dépendances : expo-sharing, expo-document-picker (+ expo-file-system déjà présent).

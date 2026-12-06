@@ -7,6 +7,7 @@ export default function RootLayout() {
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="word/[id]" options={{ title: 'Fiche' }} />
+        <Stack.Screen name="quiz" options={{ title: 'Quiz' }} />
         <Stack.Screen name="shadow/[wordId]/[index]" options={{ title: 'Shadowing' }} />
       </Stack>
     </AppProvider>

@@ -1,5 +1,7 @@
 import type { Example, LookupEntry, Settings, ShadowSentence, VoiceNote, Word } from '../types/word';
 import { schedule, type Grade } from '../lib/sm2';
+import { computeStats, type ReviewEntry, type Stats } from '../lib/stats';
+import type { BackupWord } from '../services/backup';
 import type { ReminderSettings } from '../services/reminders';
 import type { Db } from './types';
 
@@ -147,6 +149,7 @@ export class WordRepository {
       'UPDATE words SET ease = ?, interval = ?, due_at = ?, last_reviewed_at = ? WHERE id = ?',
       [next.ease, next.interval, next.dueAt, now, id],
     );
+    await this.db.runAsync('INSERT INTO review_log (word_id, grade, reviewed_at) VALUES (?,?,?)', [id, grade, now]);
     return (await this.getById(id))!;
   }
 
@@ -250,5 +253,73 @@ export class WordRepository {
 
   async deleteVoiceNote(id: number): Promise<void> {
     await this.db.runAsync('DELETE FROM voice_notes WHERE id = ?', [id]);
+  }
+
+  async getStats(now: Date = new Date(this.now())): Promise<Stats> {
+    const intervals = (await this.db.getAllAsync<{ interval: number }>('SELECT interval FROM words')).map((r) => r.interval);
+    const reviews = (
+      await this.db.getAllAsync<{ reviewed_at: number; grade: string }>('SELECT reviewed_at, grade FROM review_log')
+    ).map((r): ReviewEntry => ({ reviewedAt: r.reviewed_at, grade: r.grade as Grade }));
+    return computeStats(intervals, reviews, now);
+  }
+
+  /** Words of the given language, oldest first (stable order for word of the day). */
+  async listByLanguage(language: string): Promise<Word[]> {
+    const rows = await this.db.getAllAsync<Row>('SELECT * FROM words WHERE language = ? ORDER BY id ASC', [language]);
+    return rows.map(toWord);
+  }
+
+  async exportWords(): Promise<BackupWord[]> {
+    const words = (await this.db.getAllAsync<Row>('SELECT * FROM words ORDER BY id ASC')).map(toWord);
+    const logs = await this.db.getAllAsync<{ word_id: number; grade: string; reviewed_at: number }>(
+      'SELECT word_id, grade, reviewed_at FROM review_log ORDER BY reviewed_at ASC, id ASC',
+    );
+    return words.map((w) => ({
+      term: w.term,
+      language: w.language,
+      translationLanguage: w.translationLanguage,
+      translation: w.translation,
+      transliteration: w.transliteration,
+      context: w.context,
+      examples: w.examples,
+      createdAt: w.createdAt,
+      ease: w.ease,
+      interval: w.interval,
+      dueAt: w.dueAt,
+      lastReviewedAt: w.lastReviewedAt,
+      reviews: logs.filter((l) => l.word_id === w.id).map((l) => ({ grade: l.grade as Grade, reviewedAt: l.reviewed_at })),
+    }));
+  }
+
+  /** All-or-nothing merge; words already present (language + normalized term) are skipped. */
+  async importWords(words: (BackupWord & { normalizedTerm: string })[]): Promise<{ added: number; skipped: number }> {
+    let added = 0;
+    let skipped = 0;
+    await this.db.execAsync('BEGIN');
+    try {
+      for (const w of words) {
+        if (await this.findByNormalizedTerm(w.language, w.normalizedTerm)) {
+          skipped++;
+          continue;
+        }
+        const res = await this.db.runAsync(
+          `INSERT INTO words (term, normalized_term, language, translation_language, translation, transliteration,
+             context, examples, created_at, last_reviewed_at, ease, interval, due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [w.term, w.normalizedTerm, w.language, w.translationLanguage, w.translation, w.transliteration, w.context,
+           JSON.stringify(w.examples), w.createdAt, w.lastReviewedAt, w.ease, w.interval, w.dueAt],
+        );
+        for (const r of w.reviews) {
+          await this.db.runAsync('INSERT INTO review_log (word_id, grade, reviewed_at) VALUES (?,?,?)', [
+            res.lastInsertRowId, r.grade, r.reviewedAt,
+          ]);
+        }
+        added++;
+      }
+      await this.db.execAsync('COMMIT');
+    } catch (e) {
+      await this.db.execAsync('ROLLBACK');
+      throw e;
+    }
+    return { added, skipped };
   }
 }

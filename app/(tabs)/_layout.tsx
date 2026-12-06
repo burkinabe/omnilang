@@ -7,6 +7,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="review" options={{ title: 'Révision' }} />
       <Tabs.Screen name="shadowing" options={{ title: 'Shadowing' }} />
       <Tabs.Screen name="history" options={{ title: 'Historique' }} />
+      <Tabs.Screen name="progress" options={{ title: 'Progrès' }} />
       <Tabs.Screen name="settings" options={{ title: 'Réglages' }} />
     </Tabs>
   );

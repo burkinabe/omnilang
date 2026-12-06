@@ -23,3 +23,8 @@ Sur la fiche d'un mot, « Mes prises » permet d'enregistrer, réécouter et sup
 
 ## Shadowing
 L'onglet « Shadowing » liste les phrases d'exemple de ton dictionnaire. Pour chacune : écouter l'original (voix de synthèse, vitesse 0,6× à 1×), enregistrer ta répétition, puis « Comparer » (original puis ta dernière prise). Les prises sont conservées par phrase.
+
+## Progrès, quiz, sauvegarde
+- Onglet « Progrès » : mots, maîtrisés (rappel ≥ 21 jours), réussite, série de jours, révisions des 7 derniers jours, et bouton « Lancer un quiz » (10 questions, 4 choix ; au moins 4 mots).
+- Le mot du jour s'affiche en haut de l'onglet Recherche.
+- Réglages → Sauvegarde : exporter en JSON (feuille de partage) ou importer un fichier. L'import fusionne sans écraser les mots existants ; l'audio n'est pas inclus.

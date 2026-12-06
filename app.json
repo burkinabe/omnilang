@@ -17,7 +17,8 @@
         {
           "microphonePermission": "Omnilang utilise le micro pour enregistrer tes notes vocales de prononciation."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "ios": {
       "supportsTablet": true
