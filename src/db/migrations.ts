@@ -1,0 +1,32 @@
+import type { Db } from './types';
+
+const MIGRATIONS: string[] = [
+  `CREATE TABLE words (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     term TEXT NOT NULL,
+     normalized_term TEXT NOT NULL,
+     language TEXT NOT NULL,
+     translation_language TEXT NOT NULL,
+     translation TEXT NOT NULL,
+     transliteration TEXT,
+     context TEXT NOT NULL,
+     examples TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     -- reserved for phase 2 (spaced repetition), unused for now
+     last_reviewed_at INTEGER,
+     ease REAL NOT NULL DEFAULT 2.5,
+     interval INTEGER NOT NULL DEFAULT 0,
+     due_at INTEGER,
+     UNIQUE (language, normalized_term)
+   );
+   CREATE INDEX idx_words_created ON words (created_at DESC);
+   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+];
+
+export async function migrate(db: Db): Promise<void> {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const current = row?.user_version ?? 0;
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    await db.execAsync(`BEGIN; ${MIGRATIONS[v]} PRAGMA user_version = ${v + 1}; COMMIT;`);
+  }
+}
