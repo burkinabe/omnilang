@@ -17,11 +17,13 @@ export async function saveRecording(
   tempUri: string,
   durationMs: number,
   now: number = Date.now(),
+  exampleIndex?: number,
 ): Promise<VoiceNote> {
-  const file = `note-${wordId}-${now}.m4a`;
+  const file =
+    exampleIndex === undefined ? `note-${wordId}-${now}.m4a` : `shadow-${wordId}-${exampleIndex}-${now}.m4a`;
   await files.importRecording(tempUri, file);
   try {
-    return await repo.addVoiceNote({ wordId, file, durationMs });
+    return await repo.addVoiceNote({ wordId, file, durationMs, exampleIndex });
   } catch (e) {
     await files.remove(file); // don't leave an orphan file if the row couldn't be saved
     throw e;
@@ -33,9 +35,8 @@ export async function removeNote(repo: WordRepository, files: AudioFiles, note: 
   await repo.deleteVoiceNote(note.id);
 }
 
-/** Deletes the word with its voice note rows and files. */
+/** Deletes the word with its voice notes and shadowing takes (rows and files). */
 export async function removeWordWithNotes(repo: WordRepository, files: AudioFiles, word: Word): Promise<void> {
-  const notes = await repo.listVoiceNotes(word.id);
-  for (const n of notes) await files.remove(n.file);
+  for (const file of await repo.listAllVoiceFiles(word.id)) await files.remove(file);
   await repo.delete(word.id);
 }

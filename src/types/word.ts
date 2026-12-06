@@ -34,4 +34,16 @@ export type VoiceNote = {
   file: string;
   durationMs: number;
   createdAt: number;
+  /** null for a word voice note; index into word.examples for a shadowing take. */
+  exampleIndex: number | null;
+};
+
+export type ShadowSentence = {
+  wordId: number;
+  exampleIndex: number;
+  term: string;
+  language: string;
+  text: string;
+  translation: string;
+  takes: number;
 };

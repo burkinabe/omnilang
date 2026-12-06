@@ -1,4 +1,4 @@
-import type { Example, LookupEntry, Settings, VoiceNote, Word } from '../types/word';
+import type { Example, LookupEntry, Settings, ShadowSentence, VoiceNote, Word } from '../types/word';
 import { schedule, type Grade } from '../lib/sm2';
 import type { ReminderSettings } from '../services/reminders';
 import type { Db } from './types';
@@ -20,7 +20,7 @@ type Row = {
   last_reviewed_at: number | null;
 };
 
-type VoiceRow = { id: number; word_id: number; file: string; duration_ms: number; created_at: number };
+type VoiceRow = { id: number; word_id: number; file: string; duration_ms: number; created_at: number; example_index: number | null };
 
 const toVoiceNote = (r: VoiceRow): VoiceNote => ({
   id: r.id,
@@ -28,6 +28,7 @@ const toVoiceNote = (r: VoiceRow): VoiceNote => ({
   file: r.file,
   durationMs: r.duration_ms,
   createdAt: r.created_at,
+  exampleIndex: r.example_index,
 });
 
 function toWord(r: Row): Word {
@@ -170,22 +171,76 @@ export class WordRepository {
     }
   }
 
-  async addVoiceNote(n: { wordId: number; file: string; durationMs: number }): Promise<VoiceNote> {
+  async addVoiceNote(n: {
+    wordId: number;
+    file: string;
+    durationMs: number;
+    exampleIndex?: number;
+  }): Promise<VoiceNote> {
     const res = await this.db.runAsync(
-      'INSERT INTO voice_notes (word_id, file, duration_ms, created_at) VALUES (?,?,?,?)',
-      [n.wordId, n.file, n.durationMs, this.now()],
+      'INSERT INTO voice_notes (word_id, file, duration_ms, created_at, example_index) VALUES (?,?,?,?,?)',
+      [n.wordId, n.file, n.durationMs, this.now(), n.exampleIndex ?? null],
     );
     const row = await this.db.getFirstAsync<VoiceRow>('SELECT * FROM voice_notes WHERE id = ?', [res.lastInsertRowId]);
     return toVoiceNote(row!);
   }
 
-  /** Newest first. */
+  /** Word voice notes only (not shadowing takes), newest first. */
   async listVoiceNotes(wordId: number): Promise<VoiceNote[]> {
     const rows = await this.db.getAllAsync<VoiceRow>(
-      'SELECT * FROM voice_notes WHERE word_id = ? ORDER BY created_at DESC, id DESC',
+      'SELECT * FROM voice_notes WHERE word_id = ? AND example_index IS NULL ORDER BY created_at DESC, id DESC',
       [wordId],
     );
     return rows.map(toVoiceNote);
+  }
+
+  /** Every voice file of a word (notes and shadowing takes); used when deleting the word. */
+  async listAllVoiceFiles(wordId: number): Promise<string[]> {
+    const rows = await this.db.getAllAsync<{ file: string }>('SELECT file FROM voice_notes WHERE word_id = ?', [wordId]);
+    return rows.map((r) => r.file);
+  }
+
+  /** Shadowing takes for one example sentence, newest first. */
+  async listShadowTakes(wordId: number, exampleIndex: number): Promise<VoiceNote[]> {
+    const rows = await this.db.getAllAsync<VoiceRow>(
+      'SELECT * FROM voice_notes WHERE word_id = ? AND example_index = ? ORDER BY created_at DESC, id DESC',
+      [wordId, exampleIndex],
+    );
+    return rows.map(toVoiceNote);
+  }
+
+  /** All example sentences of the words in `language`, newest word first, with their take counts. */
+  async listShadowSentences(language: string, query = ''): Promise<ShadowSentence[]> {
+    const words = (
+      await this.db.getAllAsync<Row>(
+        'SELECT * FROM words WHERE language = ? ORDER BY created_at DESC, id DESC',
+        [language],
+      )
+    ).map(toWord);
+    const counts = await this.db.getAllAsync<{ word_id: number; example_index: number; n: number }>(
+      `SELECT v.word_id, v.example_index, COUNT(*) AS n FROM voice_notes v
+       JOIN words w ON w.id = v.word_id WHERE w.language = ? AND v.example_index IS NOT NULL
+       GROUP BY v.word_id, v.example_index`,
+      [language],
+    );
+    const byKey = new Map(counts.map((c) => [`${c.word_id}:${c.example_index}`, c.n]));
+    const q = query.trim().toLowerCase();
+    const out: ShadowSentence[] = [];
+    for (const w of words) {
+      w.examples.forEach((e, i) => {
+        if (q && !`${e.text} ${e.translation} ${w.term}`.toLowerCase().includes(q)) return;
+        out.push({
+          wordId: w.id,
+          exampleIndex: i,
+          term: w.term,
+          language: w.language,
+          text: e.text,
+          translation: e.translation,
+          takes: byKey.get(`${w.id}:${i}`) ?? 0,
+        });
+      });
+    }
+    return out;
   }
 
   async getVoiceNote(id: number): Promise<VoiceNote | null> {

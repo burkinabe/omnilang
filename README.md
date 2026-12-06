@@ -20,3 +20,6 @@ Le proxy (`server/index.mjs`) garde la clé API hors de l'application.
 
 ## Notes vocales
 Sur la fiche d'un mot, « Mes prises » permet d'enregistrer, réécouter et supprimer des notes (m4a, stockées dans le dossier privé de l'app). Le micro est demandé au premier enregistrement.
+
+## Shadowing
+L'onglet « Shadowing » liste les phrases d'exemple de ton dictionnaire. Pour chacune : écouter l'original (voix de synthèse, vitesse 0,6× à 1×), enregistrer ta répétition, puis « Comparer » (original puis ta dernière prise). Les prises sont conservées par phrase.
