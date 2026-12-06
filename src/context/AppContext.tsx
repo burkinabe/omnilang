@@ -4,18 +4,25 @@ import { ActivityIndicator, View } from 'react-native';
 import { migrate } from '../db/migrations';
 import type { Db } from '../db/types';
 import { WordRepository } from '../db/wordRepository';
+import { expoNotifier } from '../services/notifier';
+import { syncReminders, type ReminderSettings } from '../services/reminders';
 import type { Settings } from '../types/word';
 
 type Ctx = {
   repo: WordRepository;
   settings: Settings;
   updateSettings: (s: Settings) => Promise<void>;
+  reminder: ReminderSettings;
+  /** Persists reminder settings and reschedules. Returns true if notification permission was denied. */
+  updateReminder: (r: ReminderSettings) => Promise<boolean>;
+  /** Reschedules reminders from the current due dates (app open, end of a review session). */
+  refreshReminders: () => Promise<void>;
 };
 
 const AppContext = createContext<Ctx | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [ctx, setCtx] = useState<{ repo: WordRepository; settings: Settings } | null>(null);
+  const [ctx, setCtx] = useState<{ repo: WordRepository; settings: Settings; reminder: ReminderSettings } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -28,7 +35,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       await migrate(db);
       const repo = new WordRepository(db);
-      setCtx({ repo, settings: await repo.getSettings() });
+      const reminder = await repo.getReminderSettings();
+      setCtx({ repo, settings: await repo.getSettings(), reminder });
+      syncReminders(reminder, expoNotifier, (ts) => repo.countDueBy(ts)).catch(() => {});
     })();
   }, []);
 
@@ -41,9 +50,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
   const updateSettings = async (settings: Settings) => {
     await ctx.repo.saveSettings(settings);
-    setCtx({ repo: ctx.repo, settings });
+    setCtx({ ...ctx, settings });
   };
-  return <AppContext.Provider value={{ ...ctx, updateSettings }}>{children}</AppContext.Provider>;
+  const refreshReminders = async () => {
+    await syncReminders(ctx.reminder, expoNotifier, (ts) => ctx.repo.countDueBy(ts)).catch(() => {});
+  };
+  const updateReminder = async (reminder: ReminderSettings) => {
+    await ctx.repo.saveReminderSettings(reminder);
+    setCtx({ ...ctx, reminder });
+    const r = await syncReminders(reminder, expoNotifier, (ts) => ctx.repo.countDueBy(ts));
+    if (r.permissionDenied) {
+      const off = { ...reminder, enabled: false };
+      await ctx.repo.saveReminderSettings(off);
+      setCtx({ ...ctx, reminder: off });
+    }
+    return r.permissionDenied;
+  };
+  return (
+    <AppContext.Provider value={{ ...ctx, updateSettings, updateReminder, refreshReminders }}>{children}
+    </AppContext.Provider>
+  );
 }
 
 export function useApp(): Ctx {

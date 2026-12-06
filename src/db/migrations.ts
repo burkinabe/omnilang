@@ -21,6 +21,9 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX idx_words_created ON words (created_at DESC);
    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  // Phase 2: spaced review. Existing words become due immediately.
+  `UPDATE words SET due_at = created_at WHERE due_at IS NULL;
+   CREATE INDEX idx_words_due ON words (due_at);`,
 ];
 
 export async function migrate(db: Db): Promise<void> {

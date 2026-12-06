@@ -1,4 +1,6 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useApp } from '../../src/context/AppContext';
 import { LANGUAGES } from '../../src/lib/languages';
 
@@ -24,7 +26,12 @@ function Picker({ title, value, onChange }: { title: string; value: string; onCh
 }
 
 export default function SettingsScreen() {
-  const { settings, updateSettings } = useApp();
+  const { settings, updateSettings, reminder, updateReminder } = useApp();
+  const [denied, setDenied] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
+  const time = new Date();
+  time.setHours(reminder.hour, reminder.minute, 0, 0);
+  const label = `${String(reminder.hour).padStart(2, '0')}:${String(reminder.minute).padStart(2, '0')}`;
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 24 }}>
       <Picker
@@ -37,11 +44,45 @@ export default function SettingsScreen() {
         value={settings.translationLanguage}
         onChange={(translationLanguage) => updateSettings({ ...settings, translationLanguage })}
       />
+      <View style={{ gap: 8 }}>
+        <Text style={styles.title}>Rappel de révision</Text>
+        <View style={styles.line}>
+          <Text>Rappel quotidien</Text>
+          <Switch
+            value={reminder.enabled}
+            onValueChange={async (enabled) => setDenied(await updateReminder({ ...reminder, enabled }))}
+            accessibilityLabel="Activer le rappel quotidien"
+          />
+        </View>
+        {denied && (
+          <Text style={{ color: '#9b1c1c' }}>
+            Notifications refusées : autorise-les dans les réglages du téléphone pour recevoir les rappels.
+          </Text>
+        )}
+        <View style={styles.line}>
+          <Text>Heure</Text>
+          <Pressable onPress={() => setShowPicker(true)} style={styles.chip} accessibilityRole="button">
+            <Text>{label}</Text>
+          </Pressable>
+        </View>
+        {showPicker && (
+          <DateTimePicker
+            value={time}
+            mode="time"
+            is24Hour
+            onChange={(_e, d) => {
+              setShowPicker(false);
+              if (d) updateReminder({ ...reminder, hour: d.getHours(), minute: d.getMinutes() });
+            }}
+          />
+        )}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontWeight: '700', fontSize: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#ccc', backgroundColor: '#fff' },

@@ -1,4 +1,6 @@
 import type { Example, LookupEntry, Settings, Word } from '../types/word';
+import { schedule, type Grade } from '../lib/sm2';
+import type { ReminderSettings } from '../services/reminders';
 import type { Db } from './types';
 
 type Row = {
@@ -12,6 +14,10 @@ type Row = {
   context: string;
   examples: string;
   created_at: number;
+  ease: number;
+  interval: number;
+  due_at: number | null;
+  last_reviewed_at: number | null;
 };
 
 function toWord(r: Row): Word {
@@ -26,6 +32,10 @@ function toWord(r: Row): Word {
     context: r.context,
     examples: JSON.parse(r.examples) as Example[],
     createdAt: r.created_at,
+    ease: r.ease,
+    interval: r.interval,
+    dueAt: r.due_at ?? r.created_at,
+    lastReviewedAt: r.last_reviewed_at,
   };
 }
 
@@ -39,11 +49,12 @@ export class WordRepository {
   constructor(private readonly db: Db, private readonly now: () => number = Date.now) {}
 
   async create(w: NewWord): Promise<Word> {
+    const now = this.now();
     const res = await this.db.runAsync(
       `INSERT INTO words (term, normalized_term, language, translation_language, translation,
-         transliteration, context, examples, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+         transliteration, context, examples, created_at, due_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [w.term, w.normalizedTerm, w.language, w.translationLanguage, w.translation,
-       w.transliteration, w.context, JSON.stringify(w.examples), this.now()],
+       w.transliteration, w.context, JSON.stringify(w.examples), now, now],
     );
     const created = await this.getById(res.lastInsertRowId);
     if (!created) throw new Error('Insert failed');
@@ -92,6 +103,57 @@ export class WordRepository {
 
   async saveSettings(s: Settings): Promise<void> {
     for (const [k, v] of Object.entries(s)) {
+      await this.db.runAsync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [k, v]);
+    }
+  }
+
+  /** Number of words due at or before `ts`. */
+  async countDueBy(ts: number): Promise<number> {
+    const r = await this.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM words WHERE due_at <= ?', [ts]);
+    return r?.n ?? 0;
+  }
+
+  countDueNow(): Promise<number> {
+    return this.countDueBy(this.now());
+  }
+
+  /** Most overdue first. */
+  async listDue(now: number, limit: number): Promise<Word[]> {
+    const rows = await this.db.getAllAsync<Row>(
+      'SELECT * FROM words WHERE due_at <= ? ORDER BY due_at ASC, id ASC LIMIT ?',
+      [now, limit],
+    );
+    return rows.map(toWord);
+  }
+
+  async recordReview(id: number, grade: Grade, now: number = this.now()): Promise<Word> {
+    const w = await this.getById(id);
+    if (!w) throw new Error('Mot introuvable');
+    const next = schedule({ ease: w.ease, interval: w.interval }, grade, now);
+    await this.db.runAsync(
+      'UPDATE words SET ease = ?, interval = ?, due_at = ?, last_reviewed_at = ? WHERE id = ?',
+      [next.ease, next.interval, next.dueAt, now, id],
+    );
+    return (await this.getById(id))!;
+  }
+
+  async getReminderSettings(): Promise<ReminderSettings> {
+    const rows = await this.db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings');
+    const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    return {
+      enabled: m.reminderEnabled === '1',
+      hour: Number(m.reminderHour ?? 19),
+      minute: Number(m.reminderMinute ?? 0),
+    };
+  }
+
+  async saveReminderSettings(s: ReminderSettings): Promise<void> {
+    const entries: [string, string][] = [
+      ['reminderEnabled', s.enabled ? '1' : '0'],
+      ['reminderHour', String(s.hour)],
+      ['reminderMinute', String(s.minute)],
+    ];
+    for (const [k, v] of entries) {
       await this.db.runAsync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [k, v]);
     }
   }

@@ -4,6 +4,7 @@ export default function TabsLayout() {
   return (
     <Tabs>
       <Tabs.Screen name="index" options={{ title: 'Recherche' }} />
+      <Tabs.Screen name="review" options={{ title: 'Révision' }} />
       <Tabs.Screen name="history" options={{ title: 'Historique' }} />
       <Tabs.Screen name="settings" options={{ title: 'Réglages' }} />
     </Tabs>

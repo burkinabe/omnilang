@@ -15,6 +15,11 @@ export type Word = LookupEntry & {
   language: string;
   translationLanguage: string;
   createdAt: number;
+  // Spaced repetition state (phase 2)
+  ease: number;
+  interval: number;
+  dueAt: number;
+  lastReviewedAt: number | null;
 };
 
 export type Settings = {

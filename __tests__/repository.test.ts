@@ -56,3 +56,45 @@ test('settings default and persist', async () => {
   await repo.saveSettings({ targetLanguage: 'es', translationLanguage: 'en' });
   expect(await repo.getSettings()).toEqual({ targetLanguage: 'es', translationLanguage: 'en' });
 });
+
+describe('review (phase 2)', () => {
+  test('new words are due immediately, ordered by due date, limited', async () => {
+    const repo = await setup();
+    await repo.create(nw('كتاب', 'كتاب'));
+    await repo.create(nw('بيت', 'بيت', 'maison'));
+    await repo.create(nw('قلم', 'قلم', 'stylo'));
+    expect(await repo.countDueBy(5000)).toBe(3);
+    const due = await repo.listDue(5000, 2);
+    expect(due.map((w) => w.term)).toEqual(['كتاب', 'بيت']);
+  });
+
+  test('recordReview updates srs fields and pushes the due date', async () => {
+    const repo = await setup();
+    const w = await repo.create(nw('كتاب', 'كتاب'));
+    const r = await repo.recordReview(w.id, 'good', 2000);
+    expect(r.interval).toBe(1);
+    expect(r.lastReviewedAt).toBe(2000);
+    expect(r.dueAt).toBe(2000 + 86_400_000);
+    expect(await repo.countDueBy(5000)).toBe(0);
+    expect(await repo.countDueBy(2000 + 86_400_000)).toBe(1);
+  });
+
+  test('migration 2 makes pre-existing words due', async () => {
+    const db = createTestDb();
+    await db.execAsync(`CREATE TABLE words (id INTEGER PRIMARY KEY AUTOINCREMENT, term TEXT, normalized_term TEXT,
+      language TEXT, translation_language TEXT, translation TEXT, transliteration TEXT, context TEXT, examples TEXT,
+      created_at INTEGER, last_reviewed_at INTEGER, ease REAL DEFAULT 2.5, interval INTEGER DEFAULT 0, due_at INTEGER);
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version = 1;
+      INSERT INTO words (term, normalized_term, language, translation_language, translation, context, examples, created_at)
+      VALUES ('a','a','ar','fr','b','c','[]',777);`);
+    await migrate(db);
+    expect((await db.getFirstAsync<{ due_at: number }>('SELECT due_at FROM words'))?.due_at).toBe(777);
+  });
+
+  test('reminder settings default and persist', async () => {
+    const repo = await setup();
+    expect(await repo.getReminderSettings()).toEqual({ enabled: false, hour: 19, minute: 0 });
+    await repo.saveReminderSettings({ enabled: true, hour: 8, minute: 30 });
+    expect(await repo.getReminderSettings()).toEqual({ enabled: true, hour: 8, minute: 30 });
+  });
+});
