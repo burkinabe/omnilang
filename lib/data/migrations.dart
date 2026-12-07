@@ -1,0 +1,37 @@
+import 'package:sqflite/sqflite.dart';
+
+/// Each entry is one schema version (a list of statements). Appended by later phases.
+const migrations = <List<String>>[
+  [
+    '''CREATE TABLE words (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       term TEXT NOT NULL,
+       normalized_term TEXT NOT NULL,
+       language TEXT NOT NULL,
+       translation_language TEXT NOT NULL,
+       translation TEXT NOT NULL,
+       transliteration TEXT,
+       context TEXT NOT NULL,
+       examples TEXT NOT NULL,
+       created_at INTEGER NOT NULL,
+       last_reviewed_at INTEGER,
+       ease REAL NOT NULL DEFAULT 2.5,
+       interval INTEGER NOT NULL DEFAULT 0,
+       due_at INTEGER,
+       UNIQUE (language, normalized_term)
+     )''',
+    'CREATE INDEX idx_words_created ON words (created_at DESC)',
+    'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  ],
+];
+
+const schemaVersion = 1; // keep equal to migrations.length
+
+/// Applies migrations (from, to] inside the open transaction of onCreate/onUpgrade.
+Future<void> applyMigrations(Database db, int from, int to) async {
+  for (var v = from; v < to; v++) {
+    for (final sql in migrations[v]) {
+      await db.execute(sql);
+    }
+  }
+}

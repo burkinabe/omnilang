@@ -1,0 +1,95 @@
+import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
+
+import '../models/word.dart';
+
+Word _toWord(Map<String, Object?> r) => Word(
+      id: r['id'] as int,
+      term: r['term'] as String,
+      normalizedTerm: r['normalized_term'] as String,
+      language: r['language'] as String,
+      translationLanguage: r['translation_language'] as String,
+      translation: r['translation'] as String,
+      transliteration: r['transliteration'] as String?,
+      context: r['context'] as String,
+      examples: [
+        for (final e in jsonDecode(r['examples'] as String) as List)
+          Example((e as Map)['text'] as String, e['translation'] as String),
+      ],
+      createdAt: r['created_at'] as int,
+    );
+
+class WordRepository {
+  WordRepository(this.db, {int Function()? now})
+      : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
+  final Database db;
+  final int Function() _now;
+
+  Future<Word> create(LookupEntry e,
+      {required String normalizedTerm, required String language, required String translationLanguage}) async {
+    final now = _now();
+    final id = await db.insert('words', {
+      'term': e.term,
+      'normalized_term': normalizedTerm,
+      'language': language,
+      'translation_language': translationLanguage,
+      'translation': e.translation,
+      'transliteration': e.transliteration,
+      'context': e.context,
+      'examples': jsonEncode([for (final x in e.examples) x.toJson()]),
+      'created_at': now,
+      'due_at': now,
+    });
+    return (await getById(id))!;
+  }
+
+  Future<Word?> getById(int id) async {
+    final rows = await db.query('words', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : _toWord(rows.first);
+  }
+
+  Future<Word?> findByNormalizedTerm(String language, String normalizedTerm) async {
+    final rows = await db.query('words',
+        where: 'language = ? AND normalized_term = ?', whereArgs: [language, normalizedTerm]);
+    return rows.isEmpty ? null : _toWord(rows.first);
+  }
+
+  /// Newest first; optional text filter on term, normalized term or translation.
+  Future<List<Word>> list([String query = '']) async {
+    final q = query.trim();
+    if (q.isEmpty) {
+      return (await db.query('words', orderBy: 'created_at DESC, id DESC')).map(_toWord).toList();
+    }
+    final like = '%${q.toLowerCase().replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')}%';
+    final rows = await db.query(
+      'words',
+      where: "lower(term) LIKE ? ESCAPE '\\' OR normalized_term LIKE ? ESCAPE '\\' OR lower(translation) LIKE ? ESCAPE '\\'",
+      whereArgs: [like, like, like],
+      orderBy: 'created_at DESC, id DESC',
+    );
+    return rows.map(_toWord).toList();
+  }
+
+  Future<List<Word>> listByLanguage(String language) async =>
+      (await db.query('words', where: 'language = ?', whereArgs: [language], orderBy: 'id ASC')).map(_toWord).toList();
+
+  Future<void> delete(int id) => db.delete('words', where: 'id = ?', whereArgs: [id]).then((_) {});
+
+  Future<Settings> getSettings() async {
+    final rows = await db.query('settings');
+    final m = {for (final r in rows) r['key'] as String: r['value'] as String};
+    return Settings(
+      targetLanguage: m['targetLanguage'] ?? 'ar',
+      translationLanguage: m['translationLanguage'] ?? 'fr',
+    );
+  }
+
+  Future<void> saveSettings(Settings s) async {
+    final batch = db.batch();
+    for (final e in {'targetLanguage': s.targetLanguage, 'translationLanguage': s.translationLanguage}.entries) {
+      batch.insert('settings', {'key': e.key, 'value': e.value}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await batch.commit(noResult: true);
+  }
+}
