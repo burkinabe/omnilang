@@ -39,6 +39,11 @@ const migrations = <List<String>>[
      )''',
     'CREATE INDEX idx_voice_notes_word ON voice_notes (word_id, created_at DESC)',
   ],
+  // Phase 4: shadowing takes. example_index NULL = word voice note, integer = take for that example sentence.
+  [
+    'ALTER TABLE voice_notes ADD COLUMN example_index INTEGER',
+    'CREATE INDEX idx_voice_notes_example ON voice_notes (word_id, example_index)',
+  ],
 ];
 
 int get schemaVersion => migrations.length;

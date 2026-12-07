@@ -6,7 +6,14 @@ import '../../models/word.dart';
 
 final FlutterTts tts = FlutterTts();
 
+bool _ttsConfigured = false;
+
+/// Speaks [text]; completes when speech ends (or is stopped). Rate: 0.5 is normal speed.
 Future<void> speak(String text, String localeCode, {double rate = 0.5}) async {
+  if (!_ttsConfigured) {
+    await tts.awaitSpeakCompletion(true);
+    _ttsConfigured = true;
+  }
   await tts.stop();
   await tts.setLanguage(localeCode);
   await tts.setSpeechRate(rate);

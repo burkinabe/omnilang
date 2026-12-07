@@ -16,14 +16,15 @@ Future<VoiceNote> saveRecording(
   AudioFiles files,
   int wordId,
   String tempPath,
-  int durationMs, [
+  int durationMs, {
   int? now,
-]) async {
+  int? exampleIndex,
+}) async {
   final stamp = now ?? DateTime.now().millisecondsSinceEpoch;
-  final file = 'note-$wordId-$stamp.m4a';
+  final file = exampleIndex == null ? 'note-$wordId-$stamp.m4a' : 'shadow-$wordId-$exampleIndex-$stamp.m4a';
   await files.importRecording(tempPath, file);
   try {
-    return await repo.addVoiceNote(wordId: wordId, file: file, durationMs: durationMs);
+    return await repo.addVoiceNote(wordId: wordId, file: file, durationMs: durationMs, exampleIndex: exampleIndex);
   } catch (_) {
     await files.remove(file); // don't leave an orphan file if the row couldn't be saved
     rethrow;
@@ -35,7 +36,7 @@ Future<void> removeNote(WordRepository repo, AudioFiles files, VoiceNote note) a
   await repo.deleteVoiceNote(note.id);
 }
 
-/// Deletes the word with its voice notes (rows and files).
+/// Deletes the word with its voice notes and shadowing takes (rows and files).
 Future<void> removeWordWithNotes(WordRepository repo, AudioFiles files, Word word) async {
   for (final file in await repo.listAllVoiceFiles(word.id)) {
     await files.remove(file);

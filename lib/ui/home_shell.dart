@@ -4,6 +4,7 @@ import 'screens/history_screen.dart';
 import 'screens/review_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/shadowing_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -14,14 +15,15 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _titles = ['Recherche', 'Révision', 'Historique'];
+  static const _titles = ['Recherche', 'Révision', 'Shadowing', 'Historique'];
 
   @override
   Widget build(BuildContext context) {
     final screens = [
       const SearchScreen(),
       ReviewScreen(active: _index == 1),
-      HistoryScreen(active: _index == 2),
+      ShadowingScreen(active: _index == 2),
+      HistoryScreen(active: _index == 3),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -41,6 +43,7 @@ class _HomeShellState extends State<HomeShell> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.search), label: 'Recherche'),
           NavigationDestination(icon: Icon(Icons.style), label: 'Révision'),
+          NavigationDestination(icon: Icon(Icons.record_voice_over), label: 'Shadowing'),
           NavigationDestination(icon: Icon(Icons.menu_book), label: 'Historique'),
         ],
       ),

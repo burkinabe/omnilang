@@ -75,6 +75,7 @@ class VoiceNote {
     required this.file,
     required this.durationMs,
     required this.createdAt,
+    this.exampleIndex,
   });
   final int id;
   final int wordId;
@@ -83,4 +84,26 @@ class VoiceNote {
   final String file;
   final int durationMs;
   final int createdAt;
+
+  /// null for a word voice note; index into Word.examples for a shadowing take.
+  final int? exampleIndex;
+}
+
+class ShadowSentence {
+  const ShadowSentence({
+    required this.wordId,
+    required this.exampleIndex,
+    required this.term,
+    required this.language,
+    required this.text,
+    required this.translation,
+    required this.takes,
+  });
+  final int wordId;
+  final int exampleIndex;
+  final String term;
+  final String language;
+  final String text;
+  final String translation;
+  final int takes;
 }

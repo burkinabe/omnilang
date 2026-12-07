@@ -12,6 +12,7 @@ VoiceNote _toVoiceNote(Map<String, Object?> r) => VoiceNote(
       file: r['file'] as String,
       durationMs: r['duration_ms'] as int,
       createdAt: r['created_at'] as int,
+      exampleIndex: r['example_index'] as int?,
     );
 
 Word _toWord(Map<String, Object?> r) => Word(
@@ -161,21 +162,67 @@ class WordRepository {
     await batch.commit(noResult: true);
   }
 
-  Future<VoiceNote> addVoiceNote({required int wordId, required String file, required int durationMs}) async {
+  Future<VoiceNote> addVoiceNote({
+    required int wordId,
+    required String file,
+    required int durationMs,
+    int? exampleIndex,
+  }) async {
     final id = await db.insert('voice_notes', {
       'word_id': wordId,
       'file': file,
       'duration_ms': durationMs,
       'created_at': _now(),
+      'example_index': exampleIndex,
     });
     return (await getVoiceNote(id))!;
   }
 
-  /// Newest first.
+  /// Word voice notes only (not shadowing takes), newest first.
   Future<List<VoiceNote>> listVoiceNotes(int wordId) async => (await db.query('voice_notes',
-          where: 'word_id = ?', whereArgs: [wordId], orderBy: 'created_at DESC, id DESC'))
+          where: 'word_id = ? AND example_index IS NULL', whereArgs: [wordId], orderBy: 'created_at DESC, id DESC'))
       .map(_toVoiceNote)
       .toList();
+
+  /// Shadowing takes for one example sentence, newest first.
+  Future<List<VoiceNote>> listShadowTakes(int wordId, int exampleIndex) async => (await db.query('voice_notes',
+          where: 'word_id = ? AND example_index = ?',
+          whereArgs: [wordId, exampleIndex],
+          orderBy: 'created_at DESC, id DESC'))
+      .map(_toVoiceNote)
+      .toList();
+
+  /// All example sentences of the words in [language], newest word first, with their take counts.
+  Future<List<ShadowSentence>> listShadowSentences(String language, [String query = '']) async {
+    final words = (await db.query('words', where: 'language = ?', whereArgs: [language], orderBy: 'created_at DESC, id DESC'))
+        .map(_toWord)
+        .toList();
+    final counts = await db.rawQuery(
+      'SELECT v.word_id AS w, v.example_index AS i, COUNT(*) AS n FROM voice_notes v '
+      'JOIN words x ON x.id = v.word_id WHERE x.language = ? AND v.example_index IS NOT NULL '
+      'GROUP BY v.word_id, v.example_index',
+      [language],
+    );
+    final byKey = {for (final c in counts) '${c['w']}:${c['i']}': c['n'] as int};
+    final q = query.trim().toLowerCase();
+    final out = <ShadowSentence>[];
+    for (final w in words) {
+      for (var i = 0; i < w.examples.length; i++) {
+        final e = w.examples[i];
+        if (q.isNotEmpty && !'${e.text} ${e.translation} ${w.term}'.toLowerCase().contains(q)) continue;
+        out.add(ShadowSentence(
+          wordId: w.id,
+          exampleIndex: i,
+          term: w.term,
+          language: w.language,
+          text: e.text,
+          translation: e.translation,
+          takes: byKey['${w.id}:$i'] ?? 0,
+        ));
+      }
+    }
+    return out;
+  }
 
   Future<VoiceNote?> getVoiceNote(int id) async {
     final rows = await db.query('voice_notes', where: 'id = ?', whereArgs: [id]);

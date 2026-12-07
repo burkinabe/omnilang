@@ -10,14 +10,16 @@ import '../services/voice_notes.dart';
 import '../ui/widgets/word_card.dart' show tts;
 import 'app_state.dart';
 
-/// Recording + playback of a word's voice notes. Only one sound at a time.
+/// Recording + playback of a word's voice notes (exampleIndex null) or of the shadowing
+/// takes of one example sentence. Only one sound at a time.
 class TakesController extends ChangeNotifier {
-  TakesController(this.app, this.wordId) {
+  TakesController(this.app, this.wordId, {this.exampleIndex}) {
     reload();
   }
 
   final AppState app;
   final int wordId;
+  final int? exampleIndex;
   final _recorder = AudioRecorder();
   final _player = AudioPlayer();
   StreamSubscription<PlayerState>? _sub;
@@ -29,7 +31,8 @@ class TakesController extends ChangeNotifier {
   String? error;
   bool _disposed = false;
 
-  Future<List<VoiceNote>> _fetch() => app.repo.listVoiceNotes(wordId);
+  Future<List<VoiceNote>> _fetch() =>
+      exampleIndex == null ? app.repo.listVoiceNotes(wordId) : app.repo.listShadowTakes(wordId, exampleIndex!);
 
   Future<void> reload() async {
     notes = await _fetch();
@@ -65,7 +68,8 @@ class TakesController extends ChangeNotifier {
       _stopwatch.stop();
       recording = false;
       if (path != null) {
-        await saveRecording(app.repo, app.files, wordId, path, _stopwatch.elapsedMilliseconds);
+        await saveRecording(app.repo, app.files, wordId, path, _stopwatch.elapsedMilliseconds,
+            exampleIndex: exampleIndex);
         notes = await _fetch();
       }
     } catch (_) {
