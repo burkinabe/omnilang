@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../core/sm2.dart';
 import '../models/word.dart';
+import '../services/reminders.dart';
 
 Word _toWord(Map<String, Object?> r) => Word(
       id: r['id'] as int,
@@ -18,6 +20,10 @@ Word _toWord(Map<String, Object?> r) => Word(
           Example((e as Map)['text'] as String, e['translation'] as String),
       ],
       createdAt: r['created_at'] as int,
+      ease: (r['ease'] as num).toDouble(),
+      interval: r['interval'] as int,
+      dueAt: r['due_at'] as int?,
+      lastReviewedAt: r['last_reviewed_at'] as int?,
     );
 
 class WordRepository {
@@ -88,6 +94,56 @@ class WordRepository {
   Future<void> saveSettings(Settings s) async {
     final batch = db.batch();
     for (final e in {'targetLanguage': s.targetLanguage, 'translationLanguage': s.translationLanguage}.entries) {
+      batch.insert('settings', {'key': e.key, 'value': e.value}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// Number of words due at or before [ts].
+  Future<int> countDueBy(int ts) async {
+    final r = await db.rawQuery('SELECT COUNT(*) AS n FROM words WHERE due_at <= ?', [ts]);
+    return r.first['n'] as int;
+  }
+
+  Future<int> countDueNow() => countDueBy(_now());
+
+  /// Most overdue first.
+  Future<List<Word>> listDue(int now, int limit) async => (await db.query('words',
+          where: 'due_at <= ?', whereArgs: [now], orderBy: 'due_at ASC, id ASC', limit: limit))
+      .map(_toWord)
+      .toList();
+
+  Future<Word> recordReview(int id, Grade grade, [int? at]) async {
+    final now = at ?? _now();
+    final w = await getById(id);
+    if (w == null) throw StateError('Mot introuvable');
+    final next = schedule(SrsState(w.ease, w.interval), grade, now);
+    await db.update(
+      'words',
+      {'ease': next.ease, 'interval': next.interval, 'due_at': next.dueAt, 'last_reviewed_at': now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return (await getById(id))!;
+  }
+
+  Future<ReminderSettings> getReminderSettings() async {
+    final rows = await db.query('settings');
+    final m = {for (final r in rows) r['key'] as String: r['value'] as String};
+    return ReminderSettings(
+      enabled: m['reminderEnabled'] == '1',
+      hour: int.tryParse(m['reminderHour'] ?? '') ?? 19,
+      minute: int.tryParse(m['reminderMinute'] ?? '') ?? 0,
+    );
+  }
+
+  Future<void> saveReminderSettings(ReminderSettings s) async {
+    final batch = db.batch();
+    for (final e in {
+      'reminderEnabled': s.enabled ? '1' : '0',
+      'reminderHour': '${s.hour}',
+      'reminderMinute': '${s.minute}',
+    }.entries) {
       batch.insert('settings', {'key': e.key, 'value': e.value}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);

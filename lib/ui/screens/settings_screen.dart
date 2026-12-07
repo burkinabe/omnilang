@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../core/languages.dart';
 import '../../state/app_state.dart';
 
+String _two(int n) => n.toString().padLeft(2, '0');
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
   @override
@@ -12,6 +14,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _key = TextEditingController();
+  bool _denied = false;
 
   @override
   void dispose() {
@@ -33,6 +36,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Réglages')),
+      body: _body(app),
+    );
+  }
+
+  Widget _body(AppState app) {
     return ListView(padding: const EdgeInsets.all(16), children: [
       _picker("Langue que j'apprends", app.settings.targetLanguage,
           (c) => app.updateSettings(app.settings.copyWith(targetLanguage: c))),
@@ -74,6 +84,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ]),
+      const SizedBox(height: 24),
+      Text('Rappel de révision', style: Theme.of(context).textTheme.titleMedium),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Rappel quotidien'),
+        value: app.reminder.enabled,
+        onChanged: (v) async {
+          final denied = await app.updateReminder(app.reminder.copyWith(enabled: v));
+          if (mounted) setState(() => _denied = denied);
+        },
+      ),
+      if (_denied)
+        const Text(
+          'Notifications refusées : autorise-les dans les réglages du téléphone pour recevoir les rappels.',
+          style: TextStyle(color: Color(0xFF9B1C1C)),
+        ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Heure'),
+        trailing: OutlinedButton(
+          onPressed: () async {
+            final t = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: app.reminder.hour, minute: app.reminder.minute),
+            );
+            if (t != null) await app.updateReminder(app.reminder.copyWith(hour: t.hour, minute: t.minute));
+          },
+          child: Text('${_two(app.reminder.hour)}:${_two(app.reminder.minute)}'),
+        ),
+      ),
     ]);
   }
 }

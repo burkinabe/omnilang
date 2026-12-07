@@ -23,9 +23,14 @@ const migrations = <List<String>>[
     'CREATE INDEX idx_words_created ON words (created_at DESC)',
     'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
   ],
+  // Phase 2: spaced review. Existing words become due immediately.
+  [
+    'UPDATE words SET due_at = created_at WHERE due_at IS NULL',
+    'CREATE INDEX idx_words_due ON words (due_at)',
+  ],
 ];
 
-const schemaVersion = 1; // keep equal to migrations.length
+int get schemaVersion => migrations.length;
 
 /// Applies migrations (from, to] inside the open transaction of onCreate/onUpgrade.
 Future<void> applyMigrations(Database db, int from, int to) async {

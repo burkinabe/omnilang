@@ -34,7 +34,11 @@ class Word {
     required this.context,
     required this.examples,
     required this.createdAt,
-  });
+    this.ease = 2.5,
+    this.interval = 0,
+    int? dueAt,
+    this.lastReviewedAt,
+  }) : dueAt = dueAt ?? createdAt;
   final int id;
   final String term;
   final String normalizedTerm;
@@ -45,6 +49,12 @@ class Word {
   final String context;
   final List<Example> examples;
   final int createdAt;
+
+  // Spaced repetition state (phase 2)
+  final double ease;
+  final int interval;
+  final int dueAt;
+  final int? lastReviewedAt;
 }
 
 class Settings {

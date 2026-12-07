@@ -3,19 +3,31 @@ import 'package:material_ui/material_ui.dart';
 import '../data/word_repository.dart';
 import '../models/word.dart';
 import '../services/api_key_store.dart';
+import '../services/reminders.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({required this.repo, required this.keyStore, required this.settings, required this.hasKey});
+  AppState({
+    required this.repo,
+    required this.keyStore,
+    required this.notifier,
+    required this.settings,
+    required this.hasKey,
+    required this.reminder,
+  });
 
   final WordRepository repo;
   final ApiKeyStore keyStore;
+  final Notifier notifier;
   Settings settings;
   bool hasKey;
+  ReminderSettings reminder;
 
-  static Future<AppState> load(WordRepository repo, ApiKeyStore keyStore) async {
+  static Future<AppState> load(WordRepository repo, ApiKeyStore keyStore, Notifier notifier) async {
     return AppState(
       repo: repo,
       keyStore: keyStore,
+      notifier: notifier,
+      reminder: await repo.getReminderSettings(),
       settings: await repo.getSettings(),
       hasKey: (await keyStore.read())?.isNotEmpty ?? false,
     );
@@ -37,5 +49,32 @@ class AppState extends ChangeNotifier {
     await keyStore.clear();
     hasKey = false;
     notifyListeners();
+  }
+
+  /// Reschedules reminders from the current due dates (app open, end of a review session).
+  Future<void> refreshReminders() async {
+    try {
+      await syncReminders(reminder, notifier, repo.countDueBy);
+    } catch (_) {
+      // Reminders are best effort; never break the app because of them.
+    }
+  }
+
+  /// Persists reminder settings and reschedules. Returns true if notification permission was denied.
+  Future<bool> updateReminder(ReminderSettings r) async {
+    reminder = r;
+    await repo.saveReminderSettings(r);
+    var denied = false;
+    try {
+      denied = (await syncReminders(r, notifier, repo.countDueBy)).permissionDenied;
+    } catch (_) {
+      denied = true;
+    }
+    if (denied) {
+      reminder = r.copyWith(enabled: false);
+      await repo.saveReminderSettings(reminder);
+    }
+    notifyListeners();
+    return denied;
   }
 }
