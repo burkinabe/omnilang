@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/word_repository.dart';
 import '../models/word.dart';
 import '../services/api_key_store.dart';
+import '../services/lookup.dart';
 import '../services/reminders.dart';
 import '../services/voice_notes.dart';
 
@@ -14,6 +15,7 @@ class AppState extends ChangeNotifier {
     required this.files,
     required this.settings,
     required this.hasKey,
+    required this.provider,
     required this.reminder,
   });
 
@@ -23,9 +25,11 @@ class AppState extends ChangeNotifier {
   final AudioFiles files;
   Settings settings;
   bool hasKey;
+  AiProvider provider;
   ReminderSettings reminder;
 
   static Future<AppState> load(WordRepository repo, ApiKeyStore keyStore, Notifier notifier, AudioFiles files) async {
+    final provider = await keyStore.readProvider();
     return AppState(
       repo: repo,
       keyStore: keyStore,
@@ -33,7 +37,8 @@ class AppState extends ChangeNotifier {
       files: files,
       reminder: await repo.getReminderSettings(),
       settings: await repo.getSettings(),
-      hasKey: (await keyStore.read())?.isNotEmpty ?? false,
+      provider: provider,
+      hasKey: (await keyStore.read(provider))?.isNotEmpty ?? false,
     );
   }
 
@@ -43,14 +48,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setProvider(AiProvider p) async {
+    await keyStore.saveProvider(p);
+    provider = p;
+    hasKey = (await keyStore.read(p))?.isNotEmpty ?? false;
+    notifyListeners();
+  }
+
   Future<void> saveKey(String key) async {
-    await keyStore.save(key);
+    await keyStore.save(provider, key);
     hasKey = true;
     notifyListeners();
   }
 
   Future<void> clearKey() async {
-    await keyStore.clear();
+    await keyStore.clear(provider);
     hasKey = false;
     notifyListeners();
   }

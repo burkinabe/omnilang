@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/languages.dart';
 import '../../services/backup.dart';
+import '../../services/lookup.dart';
 import '../../services/backup_io.dart';
 import '../../state/app_state.dart';
 
@@ -16,6 +17,8 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _key = TextEditingController();
+  final _workspace = TextEditingController();
+  bool _wsLoaded = false;
   bool _denied = false;
   String? _backupMsg;
   bool _backupOk = true;
@@ -28,7 +31,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _key.dispose();
+    _workspace.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_wsLoaded) return;
+    _wsLoaded = true;
+    context.read<AppState>().keyStore.readWorkspace().then((v) {
+      if (mounted && v != null) _workspace.text = v;
+    });
   }
 
   Widget _picker(String title, String value, ValueChanged<String> onChange) {
@@ -59,7 +73,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _picker('Langue de traduction', app.settings.translationLanguage,
           (c) => app.updateSettings(app.settings.copyWith(translationLanguage: c))),
       const SizedBox(height: 24),
-      Text('Clé API Claude', style: Theme.of(context).textTheme.titleMedium),
+      Text('Fournisseur IA', style: Theme.of(context).textTheme.titleMedium),
+      SegmentedButton<AiProvider>(
+        segments: [for (final p in AiProvider.values) ButtonSegment(value: p, label: Text(p.label))],
+        selected: {app.provider},
+        onSelectionChanged: (s) => app.setProvider(s.first),
+      ),
+      const SizedBox(height: 16),
+      Text('Clé API ${app.provider.label}', style: Theme.of(context).textTheme.titleMedium),
       const Text('Sert à chercher de nouveaux mots. Elle reste sur ce téléphone, dans le stockage sécurisé.'),
       const SizedBox(height: 8),
       Text(app.hasKey ? '✓ Clé enregistrée' : 'Aucune clé enregistrée'),
@@ -69,7 +90,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         obscureText: true,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'sk-ant-…'),
+        decoration: InputDecoration(border: const OutlineInputBorder(), hintText: app.provider == AiProvider.gemini ? 'AIza…' : 'sk-ant-…'),
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: 8),
@@ -93,6 +114,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ]),
+      if (app.provider == AiProvider.claude) ...[
+      const SizedBox(height: 16),
+      Text("ID d'espace de travail (optionnel)", style: Theme.of(context).textTheme.titleSmall),
+      const Text("À renseigner si l'API répond que la clé n'est pas liée à un espace de travail."),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(
+          child: TextField(
+            controller: _workspace,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'wrkspc_…'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton(
+          onPressed: () async {
+            await app.keyStore.saveWorkspace(_workspace.text);
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enregistré')));
+          },
+          child: const Text('OK'),
+        ),
+      ]),
+      ],
       const SizedBox(height: 24),
       Text('Rappel de révision', style: Theme.of(context).textTheme.titleMedium),
       SwitchListTile(

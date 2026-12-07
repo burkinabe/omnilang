@@ -39,11 +39,11 @@ class _SearchScreenState extends State<SearchScreen> {
     });
     try {
       final result = await searchWord(_controller.text, app.settings, app.repo, (req) async {
-        final key = await app.keyStore.read();
+        final key = await app.keyStore.read(app.provider);
         if (key == null || key.isEmpty) {
           throw StateError('Ajoute ta clé API dans les Réglages pour chercher de nouveaux mots.');
         }
-        return lookupWord(req, apiKey: key);
+        return lookupWord(req, apiKey: key, provider: app.provider, workspaceId: await app.keyStore.readWorkspace());
       });
       if (!mounted) return;
       setState(() => _result = result);

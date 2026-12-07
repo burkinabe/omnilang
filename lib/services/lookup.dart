@@ -8,6 +8,14 @@ import '../models/word.dart';
 
 enum LookupErrorKind { network, server, invalid, auth }
 
+enum AiProvider {
+  claude('Claude'),
+  gemini('Gemini');
+
+  const AiProvider(this.label);
+  final String label;
+}
+
 class LookupException implements Exception {
   LookupException(this.message, this.kind);
   final String message;
@@ -25,6 +33,8 @@ class LookupRequest {
 
 const apiUrl = 'https://api.anthropic.com/v1/messages';
 const defaultModel = 'claude-haiku-5-5';
+const geminiModel = 'gemini-2.5-flash';
+const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 bool _str(Object? v) => v is String && v.trim().isNotEmpty;
 
@@ -78,34 +88,91 @@ Object? extractJson(String text) {
   }
 }
 
-Future<LookupEntry> _attempt(LookupRequest req, http.Client client, String apiKey, String model, Duration timeout) async {
-  http.Response res;
+String _errorDetail(http.Response res) {
   try {
-    res = await client
-        .post(
-          Uri.parse(apiUrl),
-          headers: {
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-            'content-type': 'application/json',
-          },
-          body: jsonEncode({
-            'model': model,
-            'max_tokens': 800,
-            'messages': [
-              {'role': 'user', 'content': buildPrompt(req)},
-            ],
-          }),
-        )
-        .timeout(timeout);
+    final b = jsonDecode(utf8.decode(res.bodyBytes));
+    final m = b is Map && b['error'] is Map ? (b['error'] as Map)['message'] : null;
+    if (m is String) return ' : $m';
+  } on FormatException {
+    // keep the bare status code
+  }
+  return '';
+}
+
+Future<http.Response> _post(http.Client client, Uri url, Map<String, String> headers, Object body, Duration timeout) async {
+  try {
+    return await client.post(url, headers: {...headers, 'content-type': 'application/json'}, body: jsonEncode(body)).timeout(timeout);
   } on Exception {
     throw LookupException('Impossible de joindre le service (connexion ou délai dépassé)', LookupErrorKind.network);
   }
-  if (res.statusCode == 401 || res.statusCode == 403) {
+}
+
+String _claudeText(Object? body) {
+  if (body is Map && body['content'] is List) {
+    for (final b in body['content'] as List) {
+      if (b is Map && b['type'] == 'text' && b['text'] is String) return b['text'] as String;
+    }
+  }
+  return '';
+}
+
+String _geminiText(Object? body) {
+  if (body is Map && body['candidates'] is List && (body['candidates'] as List).isNotEmpty) {
+    final c = (body['candidates'] as List).first;
+    final parts = c is Map && c['content'] is Map ? (c['content'] as Map)['parts'] : null;
+    if (parts is List) {
+      for (final p in parts) {
+        if (p is Map && p['text'] is String) return p['text'] as String;
+      }
+    }
+  }
+  return '';
+}
+
+Future<LookupEntry> _attempt(LookupRequest req, http.Client client, AiProvider provider, String apiKey, String? model,
+    Duration timeout, String? workspaceId) async {
+  final prompt = buildPrompt(req);
+  final http.Response res;
+  if (provider == AiProvider.gemini) {
+    res = await _post(
+      client,
+      Uri.parse('$geminiUrl/${model ?? geminiModel}:generateContent'),
+      {'x-goog-api-key': apiKey},
+      {
+        'contents': [
+          {'parts': [{'text': prompt}]},
+        ],
+        'generationConfig': {'responseMimeType': 'application/json'},
+      },
+      timeout,
+    );
+  } else {
+    res = await _post(
+      client,
+      Uri.parse(apiUrl),
+      {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        if (workspaceId != null && workspaceId.isNotEmpty) 'anthropic-workspace-id': workspaceId,
+      },
+      {
+        'model': model ?? defaultModel,
+        'max_tokens': 800,
+        'messages': [
+          {'role': 'user', 'content': prompt},
+        ],
+      },
+      timeout,
+    );
+  }
+  final keyRejected = res.statusCode == 401 ||
+      res.statusCode == 403 ||
+      (provider == AiProvider.gemini && res.statusCode == 400 && utf8.decode(res.bodyBytes).contains('API key not valid'));
+  if (keyRejected) {
     throw LookupException('Clé API refusée : vérifie-la dans les Réglages.', LookupErrorKind.auth);
   }
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw LookupException('Erreur du service (${res.statusCode})', LookupErrorKind.server);
+    throw LookupException('Erreur du service (${res.statusCode})${_errorDetail(res)}', LookupErrorKind.server);
   }
   Object? body;
   try {
@@ -113,24 +180,18 @@ Future<LookupEntry> _attempt(LookupRequest req, http.Client client, String apiKe
   } on FormatException {
     throw LookupException('Réponse illisible', LookupErrorKind.invalid);
   }
-  var text = '';
-  if (body is Map && body['content'] is List) {
-    for (final b in body['content'] as List) {
-      if (b is Map && b['type'] == 'text' && b['text'] is String) {
-        text = b['text'] as String;
-        break;
-      }
-    }
-  }
+  final text = provider == AiProvider.gemini ? _geminiText(body) : _claudeText(body);
   return validateEntry(extractJson(text));
 }
 
-/// Calls the Claude API directly; retries on network/server errors only.
+/// Calls the chosen provider's API directly; retries on network/server errors only.
 Future<LookupEntry> lookupWord(
   LookupRequest req, {
   required String apiKey,
+  AiProvider provider = AiProvider.claude,
+  String? workspaceId,
   http.Client? client,
-  String model = defaultModel,
+  String? model,
   Duration timeout = const Duration(seconds: 30),
   int retries = 1,
 }) async {
@@ -138,7 +199,7 @@ Future<LookupEntry> lookupWord(
   LookupException? last;
   for (var i = 0; i <= retries; i++) {
     try {
-      return await _attempt(req, c, apiKey, model, timeout);
+      return await _attempt(req, c, provider, apiKey, model, timeout, workspaceId);
     } on LookupException catch (e) {
       last = e;
       if (e.kind == LookupErrorKind.invalid || e.kind == LookupErrorKind.auth) break;

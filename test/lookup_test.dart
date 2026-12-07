@@ -55,6 +55,46 @@ void main() {
     });
   });
 
+  group('lookupWord (gemini)', () {
+    test('calls Gemini with the key header and parses candidates', () async {
+      late http.Request seen;
+      final client = MockClient((r) async {
+        seen = r;
+        return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [{'text': jsonEncode(validJson())}]
+                  }
+                }
+              ]
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      });
+      final e = await lookupWord(req, apiKey: 'AIza-test', provider: AiProvider.gemini, client: client);
+      expect(e.translation, 'livre');
+      expect(seen.url.toString(), contains('generativelanguage.googleapis.com'));
+      expect(seen.url.toString(), contains('gemini-2.5-flash:generateContent'));
+      expect(seen.headers['x-goog-api-key'], 'AIza-test');
+      expect(seen.headers.containsKey('x-api-key'), isFalse);
+    });
+
+    test('invalid key (400 API key not valid) is reported as auth', () async {
+      final client = MockClient((_) async => http.Response('{"error":{"message":"API key not valid. Please pass a valid API key."}}', 400));
+      await expectLater(lookupWord(req, apiKey: 'k', provider: AiProvider.gemini, client: client), lookupError(LookupErrorKind.auth));
+    });
+
+    test('quota error surfaces the service message', () async {
+      final client = MockClient((_) async => http.Response('{"error":{"message":"Quota exceeded"}}', 429));
+      await expectLater(
+        lookupWord(req, apiKey: 'k', provider: AiProvider.gemini, client: client, retries: 0),
+        throwsA(isA<LookupException>().having((e) => e.message, 'message', contains('Quota exceeded'))),
+      );
+    });
+  });
+
   group('lookupWord', () {
     test('calls the Claude API with the key and returns a validated entry', () async {
       late http.Request seen;
