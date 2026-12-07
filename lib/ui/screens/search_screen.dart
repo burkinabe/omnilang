@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/languages.dart';
+import '../../core/word_of_the_day.dart';
+import '../../models/word.dart';
 import '../../services/dictionary.dart';
 import '../../services/lookup.dart';
 import '../../state/app_state.dart';
 import '../widgets/word_card.dart';
+import 'word_detail_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -18,6 +21,8 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _loading = false;
   String? _error;
   DictionaryResult? _result;
+  Word? _daily;
+  String? _dailyLanguage;
 
   @override
   void dispose() {
@@ -53,14 +58,39 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  Future<void> _loadDaily(AppState app) async {
+    final lang = app.settings.targetLanguage;
+    final words = await app.repo.listByLanguage(lang);
+    if (!mounted) return;
+    setState(() {
+      _dailyLanguage = lang;
+      _daily = wordOfTheDay(words, DateTime.now());
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    if (_dailyLanguage != app.settings.targetLanguage) {
+      _dailyLanguage = app.settings.targetLanguage; // avoid reloading on every rebuild
+      _loadDaily(app);
+    }
     final lang = languageByCode(app.settings.targetLanguage);
+    final daily = _daily;
     final result = _result;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (daily != null)
+          Card(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: ListTile(
+              title: const Text('Mot du jour'),
+              subtitle: Text('${daily.term} — ${daily.translation}', textDirection: lang.rtl ? TextDirection.rtl : null),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WordDetailScreen(wordId: daily.id))),
+            ),
+          ),
         Text('${lang.name} → ${languageByCode(app.settings.translationLanguage).name}',
             style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),

@@ -44,6 +44,16 @@ const migrations = <List<String>>[
     'ALTER TABLE voice_notes ADD COLUMN example_index INTEGER',
     'CREATE INDEX idx_voice_notes_example ON voice_notes (word_id, example_index)',
   ],
+  // Phase 5: review history for statistics and streaks.
+  [
+    '''CREATE TABLE review_log (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       word_id INTEGER NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+       grade TEXT NOT NULL,
+       reviewed_at INTEGER NOT NULL
+     )''',
+    'CREATE INDEX idx_review_log_time ON review_log (reviewed_at)',
+  ],
 ];
 
 int get schemaVersion => migrations.length;

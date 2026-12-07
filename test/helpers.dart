@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnilang/data/app_database.dart';
+import 'package:omnilang/data/migrations.dart';
 import 'package:omnilang/data/word_repository.dart';
 import 'package:omnilang/models/word.dart';
 import 'package:omnilang/services/voice_notes.dart';
@@ -18,6 +19,22 @@ Future<Database> openTestDb() async {
   final db = await openAppDatabase(path: inMemoryDatabasePath);
   addTearDown(db.close);
   return db;
+}
+
+/// A second, fully independent in-memory database (for tests that need two devices).
+Future<WordRepository> openOtherTestRepo() async {
+  await openTestDb(); // makes sure ffi is initialised
+  final db = await databaseFactory.openDatabase(
+    inMemoryDatabasePath,
+    options: OpenDatabaseOptions(
+      singleInstance: false,
+      version: schemaVersion,
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: (db, v) => applyMigrations(db, 0, v),
+    ),
+  );
+  addTearDown(db.close);
+  return WordRepository(db);
 }
 
 Future<WordRepository> openTestRepo({int Function()? now}) async => WordRepository(await openTestDb(), now: now);

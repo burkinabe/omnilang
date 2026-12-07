@@ -4,6 +4,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../core/sm2.dart';
 import '../models/word.dart';
+import '../core/stats.dart';
+import '../services/backup.dart';
 import '../services/reminders.dart';
 
 VoiceNote _toVoiceNote(Map<String, Object?> r) => VoiceNote(
@@ -137,6 +139,7 @@ class WordRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await db.insert('review_log', {'word_id': id, 'grade': grade.name, 'reviewed_at': now});
     return (await getById(id))!;
   }
 
@@ -236,4 +239,75 @@ class WordRepository {
         for (final r in await db.query('voice_notes', columns: ['file'], where: 'word_id = ?', whereArgs: [wordId]))
           r['file'] as String,
       ];
+
+  Future<Stats> getStats([DateTime? now]) async {
+    final intervals = [for (final r in await db.query('words', columns: ['interval'])) r['interval'] as int];
+    final reviews = [
+      for (final r in await db.query('review_log', columns: ['reviewed_at', 'grade']))
+        ReviewEntry(r['reviewed_at'] as int, Grade.values.byName(r['grade'] as String)),
+    ];
+    return computeStats(intervals, reviews, now ?? DateTime.fromMillisecondsSinceEpoch(_now()));
+  }
+
+  Future<List<BackupWord>> exportWords() async {
+    final words = (await db.query('words', orderBy: 'id ASC')).map(_toWord).toList();
+    final logs = await db.query('review_log', orderBy: 'reviewed_at ASC, id ASC');
+    return [
+      for (final w in words)
+        BackupWord(
+          term: w.term,
+          language: w.language,
+          translationLanguage: w.translationLanguage,
+          translation: w.translation,
+          transliteration: w.transliteration,
+          context: w.context,
+          examples: w.examples,
+          createdAt: w.createdAt,
+          ease: w.ease,
+          interval: w.interval,
+          dueAt: w.dueAt,
+          lastReviewedAt: w.lastReviewedAt,
+          reviews: [
+            for (final l in logs)
+              if (l['word_id'] == w.id) BackupReview(Grade.values.byName(l['grade'] as String), l['reviewed_at'] as int),
+          ],
+        ),
+    ];
+  }
+
+  /// All-or-nothing merge; words already present (language + normalized term) are skipped.
+  Future<ImportResult> importWords(List<(BackupWord, String)> words) {
+    return db.transaction((txn) async {
+      var added = 0;
+      var skipped = 0;
+      for (final (w, normalized) in words) {
+        final existing = await txn.query('words',
+            columns: ['id'], where: 'language = ? AND normalized_term = ?', whereArgs: [w.language, normalized]);
+        if (existing.isNotEmpty) {
+          skipped++;
+          continue;
+        }
+        final id = await txn.insert('words', {
+          'term': w.term,
+          'normalized_term': normalized,
+          'language': w.language,
+          'translation_language': w.translationLanguage,
+          'translation': w.translation,
+          'transliteration': w.transliteration,
+          'context': w.context,
+          'examples': jsonEncode([for (final e in w.examples) e.toJson()]),
+          'created_at': w.createdAt,
+          'last_reviewed_at': w.lastReviewedAt,
+          'ease': w.ease,
+          'interval': w.interval,
+          'due_at': w.dueAt,
+        });
+        for (final r in w.reviews) {
+          await txn.insert('review_log', {'word_id': id, 'grade': r.grade.name, 'reviewed_at': r.reviewedAt});
+        }
+        added++;
+      }
+      return ImportResult(added, skipped);
+    });
+  }
 }

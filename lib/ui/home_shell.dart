@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/history_screen.dart';
+import 'screens/progress_screen.dart';
 import 'screens/review_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
@@ -15,7 +16,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _titles = ['Recherche', 'Révision', 'Shadowing', 'Historique'];
+  static const _titles = ['Recherche', 'Révision', 'Shadowing', 'Progrès', 'Historique'];
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +24,8 @@ class _HomeShellState extends State<HomeShell> {
       const SearchScreen(),
       ReviewScreen(active: _index == 1),
       ShadowingScreen(active: _index == 2),
-      HistoryScreen(active: _index == 3),
+      ProgressScreen(active: _index == 3),
+      HistoryScreen(active: _index == 4),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -44,6 +46,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.search), label: 'Recherche'),
           NavigationDestination(icon: Icon(Icons.style), label: 'Révision'),
           NavigationDestination(icon: Icon(Icons.record_voice_over), label: 'Shadowing'),
+          NavigationDestination(icon: Icon(Icons.bar_chart), label: 'Progrès'),
           NavigationDestination(icon: Icon(Icons.menu_book), label: 'Historique'),
         ],
       ),

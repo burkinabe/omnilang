@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/languages.dart';
+import '../../services/backup.dart';
+import '../../services/backup_io.dart';
 import '../../state/app_state.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -15,6 +17,13 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _key = TextEditingController();
   bool _denied = false;
+  String? _backupMsg;
+  bool _backupOk = true;
+
+  void _setBackup(bool ok, String? msg) => setState(() {
+        _backupOk = ok;
+        _backupMsg = msg;
+      });
 
   @override
   void dispose() {
@@ -114,6 +123,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Text('${_two(app.reminder.hour)}:${_two(app.reminder.minute)}'),
         ),
       ),
+      const SizedBox(height: 24),
+      Text('Sauvegarde', style: Theme.of(context).textTheme.titleMedium),
+      const Text('Mots et progression (sans les enregistrements audio).'),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(
+          child: FilledButton(
+            onPressed: () async {
+              try {
+                await exportAndShare(app.repo);
+                if (mounted) _setBackup(true, null);
+              } catch (_) {
+                if (mounted) _setBackup(false, "L'export a échoué.");
+              }
+            },
+            child: const Text('Exporter'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton(
+            onPressed: () async {
+              try {
+                final r = await pickAndImport(app.repo);
+                if (r != null && mounted) {
+                  _setBackup(true, '${r.added} mot(s) ajouté(s), ${r.skipped} déjà présent(s).');
+                }
+              } on BackupException catch (e) {
+                if (mounted) _setBackup(false, e.message);
+              } catch (_) {
+                if (mounted) _setBackup(false, "L'import a échoué.");
+              }
+            },
+            child: const Text('Importer'),
+          ),
+        ),
+      ]),
+      if (_backupMsg != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(_backupMsg!, style: TextStyle(color: _backupOk ? const Color(0xFF15803D) : const Color(0xFF9B1C1C))),
+        ),
     ]);
   }
 }
