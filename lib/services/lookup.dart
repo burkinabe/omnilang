@@ -33,7 +33,7 @@ class LookupRequest {
 
 const apiUrl = 'https://api.anthropic.com/v1/messages';
 const defaultModel = 'claude-haiku-5-5';
-const geminiModel = 'gemini-2.5-flash';
+const geminiModel = 'gemini-3.5-flash-lite';
 const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 bool _str(Object? v) => v is String && v.trim().isNotEmpty;

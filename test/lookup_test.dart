@@ -76,7 +76,7 @@ void main() {
       final e = await lookupWord(req, apiKey: 'AIza-test', provider: AiProvider.gemini, client: client);
       expect(e.translation, 'livre');
       expect(seen.url.toString(), contains('generativelanguage.googleapis.com'));
-      expect(seen.url.toString(), contains('gemini-2.5-flash:generateContent'));
+      expect(seen.url.toString(), contains('gemini-3.5-flash-lite:generateContent'));
       expect(seen.headers['x-goog-api-key'], 'AIza-test');
       expect(seen.headers.containsKey('x-api-key'), isFalse);
     });
