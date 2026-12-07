@@ -4,12 +4,14 @@ import '../data/word_repository.dart';
 import '../models/word.dart';
 import '../services/api_key_store.dart';
 import '../services/reminders.dart';
+import '../services/voice_notes.dart';
 
 class AppState extends ChangeNotifier {
   AppState({
     required this.repo,
     required this.keyStore,
     required this.notifier,
+    required this.files,
     required this.settings,
     required this.hasKey,
     required this.reminder,
@@ -18,15 +20,17 @@ class AppState extends ChangeNotifier {
   final WordRepository repo;
   final ApiKeyStore keyStore;
   final Notifier notifier;
+  final AudioFiles files;
   Settings settings;
   bool hasKey;
   ReminderSettings reminder;
 
-  static Future<AppState> load(WordRepository repo, ApiKeyStore keyStore, Notifier notifier) async {
+  static Future<AppState> load(WordRepository repo, ApiKeyStore keyStore, Notifier notifier, AudioFiles files) async {
     return AppState(
       repo: repo,
       keyStore: keyStore,
       notifier: notifier,
+      files: files,
       reminder: await repo.getReminderSettings(),
       settings: await repo.getSettings(),
       hasKey: (await keyStore.read())?.isNotEmpty ?? false,

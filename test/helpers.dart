@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omnilang/data/app_database.dart';
 import 'package:omnilang/data/word_repository.dart';
 import 'package:omnilang/models/word.dart';
+import 'package:omnilang/services/voice_notes.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 bool _ffiReady = false;
@@ -28,3 +29,14 @@ LookupEntry entry([String term = 'كتاب']) => LookupEntry(
       context: 'Nom courant, registre neutre.',
       examples: const [Example('هذا كتاب', 'Ceci est un livre')],
     );
+
+/// In-memory stand-in for the voice-notes directory.
+class FakeFiles implements AudioFiles {
+  final store = <String>{};
+  @override
+  Future<void> importRecording(String tempPath, String fileName) async => store.add(fileName);
+  @override
+  String pathFor(String fileName) => '/voice-notes/$fileName';
+  @override
+  Future<void> remove(String fileName) async => store.remove(fileName);
+}

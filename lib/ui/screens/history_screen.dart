@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/languages.dart';
 import '../../models/word.dart';
+import '../../services/voice_notes.dart';
 import '../../state/app_state.dart';
 import 'word_detail_screen.dart';
 
@@ -49,7 +50,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
     );
     if (ok == true) {
-      await app.repo.delete(w.id);
+      await removeWordWithNotes(app.repo, app.files, w);
       await _load(app);
     }
   }

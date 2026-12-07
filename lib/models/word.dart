@@ -67,3 +67,20 @@ class Settings {
         translationLanguage: translationLanguage ?? this.translationLanguage,
       );
 }
+
+class VoiceNote {
+  const VoiceNote({
+    required this.id,
+    required this.wordId,
+    required this.file,
+    required this.durationMs,
+    required this.createdAt,
+  });
+  final int id;
+  final int wordId;
+
+  /// File name inside the voice-notes directory.
+  final String file;
+  final int durationMs;
+  final int createdAt;
+}

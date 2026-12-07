@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../models/word.dart';
 import '../../state/app_state.dart';
+import '../../services/voice_notes.dart';
+import '../widgets/voice_notes_section.dart';
 import '../widgets/word_card.dart';
 
 class WordDetailScreen extends StatefulWidget {
@@ -41,7 +43,7 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
       ),
     );
     if (ok == true) {
-      await app.repo.delete(_word!.id);
+      await removeWordWithNotes(app.repo, app.files, _word!);
       nav.pop();
     }
   }
@@ -55,6 +57,8 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
           ? const Center(child: Text('Mot introuvable.'))
           : ListView(padding: const EdgeInsets.all(16), children: [
               WordCard(word: w),
+              const SizedBox(height: 8),
+              VoiceNotesSection(word: w),
               TextButton(
                 onPressed: _delete,
                 child: const Text('Supprimer', style: TextStyle(color: Color(0xFFB91C1C))),

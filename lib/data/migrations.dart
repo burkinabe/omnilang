@@ -28,6 +28,17 @@ const migrations = <List<String>>[
     'UPDATE words SET due_at = created_at WHERE due_at IS NULL',
     'CREATE INDEX idx_words_due ON words (due_at)',
   ],
+  // Phase 3: voice notes. `file` is a file name inside the app's voice-notes directory.
+  [
+    '''CREATE TABLE voice_notes (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       word_id INTEGER NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+       file TEXT NOT NULL,
+       duration_ms INTEGER NOT NULL,
+       created_at INTEGER NOT NULL
+     )''',
+    'CREATE INDEX idx_voice_notes_word ON voice_notes (word_id, created_at DESC)',
+  ],
 ];
 
 int get schemaVersion => migrations.length;

@@ -6,6 +6,14 @@ import '../core/sm2.dart';
 import '../models/word.dart';
 import '../services/reminders.dart';
 
+VoiceNote _toVoiceNote(Map<String, Object?> r) => VoiceNote(
+      id: r['id'] as int,
+      wordId: r['word_id'] as int,
+      file: r['file'] as String,
+      durationMs: r['duration_ms'] as int,
+      createdAt: r['created_at'] as int,
+    );
+
 Word _toWord(Map<String, Object?> r) => Word(
       id: r['id'] as int,
       term: r['term'] as String,
@@ -80,7 +88,11 @@ class WordRepository {
   Future<List<Word>> listByLanguage(String language) async =>
       (await db.query('words', where: 'language = ?', whereArgs: [language], orderBy: 'id ASC')).map(_toWord).toList();
 
-  Future<void> delete(int id) => db.delete('words', where: 'id = ?', whereArgs: [id]).then((_) {});
+  /// Deletes the word and its voice note rows (files are removed by the voice notes service).
+  Future<void> delete(int id) async {
+    await db.delete('voice_notes', where: 'word_id = ?', whereArgs: [id]);
+    await db.delete('words', where: 'id = ?', whereArgs: [id]);
+  }
 
   Future<Settings> getSettings() async {
     final rows = await db.query('settings');
@@ -148,4 +160,33 @@ class WordRepository {
     }
     await batch.commit(noResult: true);
   }
+
+  Future<VoiceNote> addVoiceNote({required int wordId, required String file, required int durationMs}) async {
+    final id = await db.insert('voice_notes', {
+      'word_id': wordId,
+      'file': file,
+      'duration_ms': durationMs,
+      'created_at': _now(),
+    });
+    return (await getVoiceNote(id))!;
+  }
+
+  /// Newest first.
+  Future<List<VoiceNote>> listVoiceNotes(int wordId) async => (await db.query('voice_notes',
+          where: 'word_id = ?', whereArgs: [wordId], orderBy: 'created_at DESC, id DESC'))
+      .map(_toVoiceNote)
+      .toList();
+
+  Future<VoiceNote?> getVoiceNote(int id) async {
+    final rows = await db.query('voice_notes', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : _toVoiceNote(rows.first);
+  }
+
+  Future<void> deleteVoiceNote(int id) => db.delete('voice_notes', where: 'id = ?', whereArgs: [id]).then((_) {});
+
+  /// Every voice file of a word; used when deleting the word.
+  Future<List<String>> listAllVoiceFiles(int wordId) async => [
+        for (final r in await db.query('voice_notes', columns: ['file'], where: 'word_id = ?', whereArgs: [wordId]))
+          r['file'] as String,
+      ];
 }
